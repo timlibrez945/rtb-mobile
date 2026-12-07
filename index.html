@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>RTB Mobile</title><script>window.RTB_MOBILE=1</script><meta name="theme-color" content="#10233f"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><script>window.RTB_PWA="77525476";if("serviceWorker" in navigator&&isSecureContext)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));</script>
+<html lang="en"><head><meta charset="utf-8"><title>RTB Mobile</title><script>window.RTB_MOBILE=1</script><meta name="theme-color" content="#10233f"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><script>window.RTB_PWA="20734105";if("serviceWorker" in navigator&&isSecureContext)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{--bg:#f6f7f9;--pan:#fff;--ink:#1d2430;--mut:#667085;--line:#d9dee7;--acc:#2f5597;--acc2:#d9e2f3;--yel:#fff2cc;--red:#b42318;--grn:#067647;--org:#b54708}
@@ -31530,6 +31530,62 @@ async function mobGhOpen(c) { if (!c || !c.token) return; MOB.msg = ''; await gh
     if (m) { const c = ghParse('#gh=' + m[1]); if (c) { mobGhOpen(c); return; } } if (ghOn() && P && !MOB.placeholder) { ghStartTimer(); ghSync(); } }; }
 ghLoadCfg();
 (function () { const st = document.createElement('style'); st.textContent = `#mob .ghm{border-top:4px solid #1d4ed8}.phd ol{padding-left:18px}`; document.head.appendChild(st); })();
+
+/* v4.37 – RTB Mobile on a tablet (screen ≥ 900 × 500 px): split view.
+   Left: procedures, then the runs of the chosen procedure and the sections of the run (progress per section, tap to jump).
+   Right: the run (bigger photos and figures, bottom bar inside the pane). The phone layout is unchanged. */
+const mobTablet = () => MOB.on && ((innerWidth >= 900 && innerHeight >= 500) || (innerWidth >= 700 && innerHeight >= 900));
+const mobStrip = h => String(h).replace(/^\s*<header[\s\S]*?<\/header>/, '').replace(/<main class="mbody[^"]*">/, '').replace(/<\/main>(?![\s\S]*<\/main>)/, '');
+{ const _r = mobRender; mobRender = async function () {
+    const tab = mobTablet(); document.body.classList.toggle('mobtab', tab);
+    if (!tab || !P || MOB.placeholder || !Object.keys(P.objects || {}).length || !['list', 'proc', 'run'].includes(MOB.view)) return _r.apply(this, arguments);
+    const el = mobRoot(); const keep = MOB.lastView === MOB.view + MOB.docId + MOB.runId; const sL = keep && $('.mside', el) ? $('.mside', el).scrollTop : 0, sR = keep && $('.mmain', el) ? $('.mmain', el).scrollTop : 0;
+    const d = MOB.docId && mobDoc(MOB.docId); const r = d && mobRunOf(d); if (MOB.view === 'run' && !r) MOB.view = d ? 'proc' : 'list'; if (MOB.view === 'proc' && !d) MOB.view = 'list';
+    let left, right;
+    if (!d) { left = mobStrip(mobList()); right = `<div class="mempty"><div>📋</div><p>Choose a procedure on the left</p></div>`; }
+    else { left = `<button class="mback" data-m="tbhome">‹ All procedures</button><h2 class="mstitle">${esc(mobTitle(d))}</h2>` + mobStrip(mobProc(d)).replace(/<p class="mohint">[^<]*<\/p>/, `<p class="mohint">${esc(mobSub(d))}</p>`) + (r ? '<h3 class="mgh">Sections</h3><nav class="mtoc" id="mToc"></nav>' : '');
+      right = r ? mobRun(d, r).replace(/^\s*<header[\s\S]*?<\/header>/, '') : `<div class="mempty"><div>▶</div><p>${runsOf(d).length ? 'Choose a run on the left, or start a new one' : 'Start a run on the left: ＋ New run'}</p></div>`; }
+    const title = r ? esc(r.name || 'Run') + ' <small>· ' + esc(mobTitle(d)) + '</small>' : d ? esc(mobTitle(d)) : 'Procedures';
+    el.innerHTML = `<header class="mhd"><span class="mlogo">RTB</span><div class="mht">${title}</div><span id="mobSt">${mobPill()}</span><button class="mic" data-m="menu" aria-label="Menu">⋮</button></header><div class="msplit"><aside class="mside">${left}</aside><section class="mmain">${right}</section></div>` + (MOB.menu ? mobMenu() : '');
+    MOB.lastView = MOB.view + MOB.docId + MOB.runId; mobBind(el); mobToc(el);
+    const L = $('.mside', el), R = $('.mmain', el); if (keep) { L.scrollTop = sL; R.scrollTop = sR; } else if (r) { const a = el.querySelector(`.mside [data-run="${CSS.escape(r.id)}"]`); if (a) a.classList.add('cur'); }
+    if (r) { const a = el.querySelector(`.mside [data-run="${CSS.escape(r.id)}"]`); if (a) a.classList.add('cur'); }
+    $$('[data-m="tbhome"]', el).forEach(b => b.onclick = () => { MOB.docId = null; MOB.runId = null; MOB.view = 'list'; MOB.newRun = false; mobRender(); });
+  }; }
+function mobToc(el) {
+  const toc = $('#mToc', el), R = $('.mmain', el); if (!toc || !R) return; const secs = []; let cur = null;
+  [...R.querySelectorAll('.mrun > *')].forEach(x => { if (x.classList.contains('mgh')) { const nm = x.textContent.trim(); if (cur && !cur.n && cur.el.classList.contains('mgh')) cur.name += ' › ' + nm; else { cur = { el: x, name: nm, n: 0, ok: 0 }; secs.push(cur); } } else if (x.classList.contains('mi')) { if (!cur) { cur = { el: x, name: 'Start', n: 0, ok: 0 }; secs.push(cur); } cur.n++; if (x.classList.contains('done')) cur.ok++; } });
+  toc.innerHTML = secs.filter(s => s.n).map((s, i) => `<button data-toc="${i}" class="${s.ok === s.n ? 'full' : ''}"><span>${esc(s.name)}</span><small>${s.ok}/${s.n}</small><i style="width:${Math.round(100 * s.ok / s.n)}%"></i></button>`).join('') || '<p class="mohint">No section</p>';
+  const S = secs.filter(s => s.n); $$('[data-toc]', toc).forEach(b => b.onclick = () => { const s = S[+b.dataset.toc]; R.scrollTo({ top: s.el.offsetTop - R.offsetTop - 60, behavior: 'smooth' }); });
+}
+/* tablet: opening a procedure opens its open run directly */
+{ const _b = mobBind; mobBind = function (el) { const r = _b.apply(this, arguments); if (mobTablet()) $$('[data-open]', el).forEach(b => b.onclick = () => { MOB.docId = b.dataset.open; const d = mobDoc(MOB.docId); const open = d && [...runsOf(d)].reverse().find(x => !x.ended); MOB.runId = open ? open.id : null; MOB.view = open ? 'run' : 'proc'; MOB.newRun = false; mobRender(); }); return r; }; }
+/* ticks update the sections without a full redraw of the left pane position */
+let mobTabW = mobTablet(); addEventListener('resize', () => { const t = mobTablet(); if (t !== mobTabW) { mobTabW = t; MOB.lastView = ''; mobRender(); } });
+(function () { const st = document.createElement('style'); st.textContent = `
+body.mobtab{overflow:hidden}
+#mob .mhd .mpill.on{background:#dcfce7!important;color:#14532d!important}#mob .mhd .mpill.off{background:#e5e7eb!important;color:#1f2937!important}#mob .mhd .mpill.wait{background:#fef3c7!important;color:#78350f!important}#mob .mhd .mpill{min-height:32px;padding:4px 10px!important;font-size:13px!important}
+body.mobtab #mob .msplit{display:grid;grid-template-columns:minmax(300px,34%) 1fr;height:calc(100vh - 64px);height:calc(100dvh - 64px)}
+body.mobtab #mob .mside{overflow:auto;padding:12px;border-right:1px solid #dde2e9;background:#eef1f5}
+body.mobtab #mob .mmain{overflow:auto;position:relative;padding:0}
+body.mobtab #mob .mmain .mbody{max-width:900px;padding:14px 20px}
+body.mobtab #mob .mmain .mprog{top:0}
+body.mobtab #mob .mmain .mbot{position:sticky;bottom:0;left:auto;right:auto;box-shadow:0 -1px 6px rgba(0,0,0,.06)}
+body.mobtab #mob .mmain .mrun>div[style*="height:90px"]{height:20px!important}
+body.mobtab #mob .mht small{font-weight:400;opacity:.75}
+body.mobtab #mob .mrow.cur{outline:2px solid #1d4ed8;background:#eef4ff}
+body.mobtab #mob .mback{background:none;border:0;color:#1d4ed8;font-size:15px;min-height:40px;padding:0 4px}
+body.mobtab #mob .mstitle{font-size:19px;margin:4px 4px 2px}
+body.mobtab #mob .mempty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#6b7280;font-size:17px}body.mobtab #mob .mempty div{font-size:52px;opacity:.5}
+body.mobtab #mob .mtoc{display:flex;flex-direction:column;gap:6px}
+body.mobtab #mob .mtoc button{position:relative;overflow:hidden;display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;border:0;border-radius:10px;background:#fff;min-height:46px;padding:8px 12px;font-size:15px;color:#141a22}
+body.mobtab #mob .mtoc button span,body.mobtab #mob .mtoc button small{position:relative;z-index:1}body.mobtab #mob .mtoc button small{color:#5b6472}
+body.mobtab #mob .mtoc button i{position:absolute;left:0;bottom:0;height:4px;background:#16a34a}body.mobtab #mob .mtoc button.full{background:#effaf2}
+body.mobtab #mob .mphs img{width:120px;height:120px;border-radius:10px}
+body.mobtab #mob .mfig img{max-height:60vh;object-fit:contain}
+body.mobtab #mob .mi{padding:16px 18px}
+@media (orientation:landscape){body.mobtab #mob .mbot{padding:8px 14px}body.mobtab #mob .mbot button{min-height:46px}}
+`; document.head.appendChild(st); })();
 </script>
 <script>document.getElementById('ver').textContent=APP_VERSION;document.getElementById('app').addEventListener('click',()=>{});document.addEventListener('DOMContentLoaded',()=>{const s=document.getElementById('start');const obs=new MutationObserver(()=>{if(document.getElementById('app').style.display==='flex')s.style.display='none';});obs.observe(document.getElementById('app'),{attributes:true});});</script>
 </body></html>
