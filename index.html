@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>RTB Mobile</title><script>window.RTB_MOBILE=1</script><meta name="theme-color" content="#10233f"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><script>window.RTB_PWA="20734105";if("serviceWorker" in navigator&&isSecureContext)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));</script>
+<html lang="en"><head><meta charset="utf-8"><title>RTB Mobile</title><script>window.RTB_MOBILE=1</script><meta name="theme-color" content="#10233f"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><script>window.RTB_PWA="59020092";if("serviceWorker" in navigator&&isSecureContext)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{--bg:#f6f7f9;--pan:#fff;--ink:#1d2430;--mut:#667085;--line:#d9dee7;--acc:#2f5597;--acc2:#d9e2f3;--yel:#fff2cc;--red:#b42318;--grn:#067647;--org:#b54708}
@@ -31586,6 +31586,249 @@ body.mobtab #mob .mfig img{max-height:60vh;object-fit:contain}
 body.mobtab #mob .mi{padding:16px 18px}
 @media (orientation:landscape){body.mobtab #mob .mbot{padding:8px 14px}body.mobtab #mob .mbot button{min-height:46px}}
 `; document.head.appendChild(st); })();
+
+/* v4.38 – Word output of procedures (assembly procedures, test procedures, test sheets) made compact and operator-friendly.
+   Applied after the generation, on documents that contain procedure blocks (steps, test procedures, test sheets, parts):
+   - tables: tighter cell margins and line spacing (≈ 35 % less height), rows never split across pages (kept as before)
+   - sign-off column: one-line header “Init. / Date”, empty cells shaded light yellow = to fill (missing sign-offs visible at a glance in a review)
+   - sub-header rows on a light background readable (dark text; they were white on light grey)
+   - “End of … instructions” row spans the whole table (it was squeezed in the No. column)
+   - tables inside a step (measurements, success criteria) take the full width of the step cell
+   - no empty spacer page before a chapter, smaller gaps around tables and section headings */
+const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const WO = {
+  pPr: ['pStyle', 'keepNext', 'keepLines', 'pageBreakBefore', 'framePr', 'widowControl', 'numPr', 'suppressLineNumbers', 'pBdr', 'shd', 'tabs', 'suppressAutoHyphens', 'kinsoku', 'wordWrap', 'overflowPunct', 'topLinePunct', 'autoSpaceDE', 'autoSpaceDN', 'bidi', 'adjustRightInd', 'snapToGrid', 'spacing', 'ind', 'contextualSpacing', 'mirrorIndents', 'suppressOverlap', 'jc', 'textDirection', 'textAlignment', 'textboxTightWrap', 'outlineLvl', 'divId', 'cnfStyle', 'rPr', 'sectPr', 'pPrChange'],
+  rPr: ['rStyle', 'rFonts', 'b', 'bCs', 'i', 'iCs', 'caps', 'smallCaps', 'strike', 'dstrike', 'outline', 'shadow', 'emboss', 'imprint', 'noProof', 'snapToGrid', 'vanish', 'webHidden', 'color', 'spacing', 'w', 'kern', 'position', 'sz', 'szCs', 'highlight', 'u', 'effect', 'bdr', 'shd', 'fitText', 'vertAlign', 'rtl', 'cs', 'em', 'lang', 'eastAsianLayout', 'specVanish', 'oMath'],
+  tcPr: ['cnfStyle', 'tcW', 'gridSpan', 'hMerge', 'vMerge', 'tcBorders', 'shd', 'noWrap', 'tcMar', 'textDirection', 'tcFitText', 'vAlign', 'hideMark'],
+  tblPr: ['tblStyle', 'tblpPr', 'tblOverlap', 'bidiVisual', 'tblStyleRowBandSize', 'tblStyleColBandSize', 'tblW', 'jc', 'tblCellSpacing', 'tblInd', 'tblBorders', 'shd', 'tblLayout', 'tblCellMar', 'tblLook'],
+  trPr: ['cnfStyle', 'divId', 'gridBefore', 'gridAfter', 'wBefore', 'wAfter', 'cantSplit', 'trHeight', 'tblHeader', 'tblCellSpacing', 'jc', 'hidden']
+};
+const wKids = (el, n) => el ? [...el.childNodes].filter(x => x.nodeType === 1 && (!n || x.localName === n)) : [];
+const wKid = (el, n) => wKids(el, n)[0] || null;
+function wSet(dom, parent, name, attrs, order) {
+  let el = wKid(parent, name);
+  if (!el) { el = dom.createElementNS(W_NS, 'w:' + name); const O = order || []; const k = O.indexOf(name); const nxt = k < 0 ? null : wKids(parent).find(c => O.indexOf(c.localName) > k); parent.insertBefore(el, nxt || null); }
+  Object.entries(attrs || {}).forEach(([a, v]) => el.setAttributeNS(W_NS, 'w:' + a, String(v))); return el;
+}
+function wPr(dom, el, prName, before) { let pr = wKid(el, prName); if (!pr) { pr = dom.createElementNS(W_NS, 'w:' + prName); el.insertBefore(pr, el.firstChild); } return pr; }
+const wText = el => [...el.getElementsByTagNameNS(W_NS, 't')].map(t => t.textContent).join('').trim();
+const wHasObj = el => el.getElementsByTagNameNS(W_NS, 'drawing').length || el.getElementsByTagNameNS(W_NS, 'pict').length || el.getElementsByTagNameNS(W_NS, 'object').length;
+const wLight = hex => { if (!/^[0-9a-f]{6}$/i.test(hex || '')) return false; const n = parseInt(hex, 16); const r = n >> 16, g = (n >> 8) & 255, b = n & 255; return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62; };
+const wFill = tc => { const s = wKid(wKid(tc, 'tcPr'), 'shd'); return s ? s.getAttributeNS(W_NS, 'fill') || s.getAttribute('w:fill') : ''; };
+const wSpan = tc => { const g = wKid(wKid(tc, 'tcPr'), 'gridSpan'); return g ? +(g.getAttributeNS(W_NS, 'val') || g.getAttribute('w:val')) || 1 : 1; };
+const wAttr = (el, a) => el ? (el.getAttributeNS(W_NS, a) || el.getAttribute('w:' + a) || '') : '';
+const FILL_TODO = 'FFF8DC';
+function procCompactXml(xml, opt) {
+  const dom = new DOMParser().parseFromString(xml, 'application/xml'); if (dom.getElementsByTagName('parsererror').length) return xml;
+  const body = dom.getElementsByTagNameNS(W_NS, 'body')[0]; if (!body) return xml; const st = { tables: 0, todo: 0, ends: 0, nested: 0, spacers: 0, sub: 0 };
+  const tables = [...body.getElementsByTagNameNS(W_NS, 'tbl')];
+  tables.forEach(tbl => {
+    st.tables++; const tblPr = wPr(dom, tbl, 'tblPr'); const mar = wSet(dom, tblPr, 'tblCellMar', {}, WO.tblPr);
+    [['top', 28], ['left', 85], ['bottom', 28], ['right', 85]].forEach(([s, v]) => { const e = wKid(mar, s) || mar.appendChild(dom.createElementNS(W_NS, 'w:' + s)); e.setAttributeNS(W_NS, 'w:w', v); e.setAttributeNS(W_NS, 'w:type', 'dxa'); });
+    const order = ['top', 'start', 'left', 'bottom', 'end', 'right']; wKids(mar).sort((a, b) => order.indexOf(a.localName) - order.indexOf(b.localName)).forEach(e => mar.appendChild(e));
+    /* tblLook: the hexadecimal value must agree with the explicit flags (some readers use only the value: a table without header row was shown dark) */
+    const look = wKid(tblPr, 'tblLook'); if (look) { const f = n => wAttr(look, n) === '1' || wAttr(look, n) === 'true'; if (wAttr(look, 'firstRow')) { const v = (f('firstRow') ? 0x20 : 0) | (f('lastRow') ? 0x40 : 0) | (f('firstColumn') ? 0x80 : 0) | (f('lastColumn') ? 0x100 : 0) | (f('noHBand') ? 0x200 : 0) | (f('noVBand') ? 0x400 : 0); look.setAttributeNS(W_NS, 'w:val', v.toString(16).toUpperCase().padStart(4, '0')); } }
+    const rows = wKids(tbl, 'tr'); const grid = wKids(wKid(tbl, 'tblGrid'), 'gridCol'); const nCols = grid.length || 1; const tblW = grid.reduce((s, g) => s + (+wAttr(g, 'w') || 0), 0);
+    /* paragraphs of the cells: compact */
+    rows.forEach(tr => wKids(tr, 'tc').forEach(tc => { const ps = wKids(tc, 'p'); ps.forEach((p, i) => { const pPr = wPr(dom, p, 'pPr'); const isList = !!wKid(pPr, 'numPr'); const sp = wKid(pPr, 'spacing'); const big = sp && (+wAttr(sp, 'before') > 0 || +wAttr(sp, 'after') > 0);
+      wSet(dom, pPr, 'spacing', { before: isList && big ? 24 : 0, after: i < ps.length - 1 ? 40 : (isList && big ? 24 : 0), line: 245, lineRule: 'auto' }, WO.pPr); }); }));
+    /* header rows */
+    let compCol = -1; const head = rows.filter(tr => wKid(wKid(tr, 'trPr'), 'tblHeader'));
+    head.forEach(tr => { let col = 0; wKids(tr, 'tc').forEach(tc => { const t = wText(tc); const fill = wFill(tc);
+        if (/^(completion|sign[- ]?off)/i.test(t)) { compCol = col; const p = wKid(tc, 'p'); if (p) { [...wKids(p, 'r')].forEach(r => r.remove()); const r = dom.createElementNS(W_NS, 'w:r'); const rPr = r.appendChild(dom.createElementNS(W_NS, 'w:rPr')); wSet(dom, rPr, 'b', {}, WO.rPr); wSet(dom, rPr, 'sz', { val: 14 }, WO.rPr); wSet(dom, rPr, 'szCs', { val: 14 }, WO.rPr); const tt = r.appendChild(dom.createElementNS(W_NS, 'w:t')); tt.textContent = 'Init. / Date'; p.appendChild(r); } }
+        if (fill && wLight(fill)) { st.sub++; [...tc.getElementsByTagNameNS(W_NS, 'r')].forEach(r => { const rPr = wPr(dom, r, 'rPr'); wSet(dom, rPr, 'color', { val: '03152C' }, WO.rPr); wSet(dom, rPr, 'sz', { val: 15 }, WO.rPr); wSet(dom, rPr, 'szCs', { val: 15 }, WO.rPr); }); }
+        col += wSpan(tc); }); });
+    /* “End of …” rows over the whole width */
+    rows.forEach(tr => { const tcs = wKids(tr, 'tc'); if (!tcs.length) return; const t0 = wText(tcs[0]); if (!/^end of\b/i.test(t0) || tcs.slice(1).some(tc => wText(tc) || wHasObj(tc))) return;
+      if (tcs.length > 1 || wSpan(tcs[0]) < nCols) { tcs.slice(1).forEach(tc => tc.remove()); const tcPr = wPr(dom, tcs[0], 'tcPr'); wSet(dom, tcPr, 'tcW', { w: tblW || 9070, type: 'dxa' }, WO.tcPr); wSet(dom, tcPr, 'gridSpan', { val: nCols }, WO.tcPr); st.ends++; }
+      const tcPr = wPr(dom, tcs[0], 'tcPr'); wSet(dom, tcPr, 'shd', { val: 'clear', color: 'auto', fill: 'E8EEF0' }, WO.tcPr);
+      [...tcs[0].getElementsByTagNameNS(W_NS, 'p')].forEach(p => wSet(dom, wPr(dom, p, 'pPr'), 'jc', { val: 'center' }, WO.pPr));
+      [...tcs[0].getElementsByTagNameNS(W_NS, 'r')].forEach(r => { const rPr = wPr(dom, r, 'rPr'); wSet(dom, rPr, 'sz', { val: 15 }, WO.rPr); wSet(dom, rPr, 'szCs', { val: 15 }, WO.rPr); wSet(dom, rPr, 'color', { val: '5B6472' }, WO.rPr); }); });
+    /* sign-off cells to fill: light yellow */
+    if (compCol >= 0) rows.forEach(tr => { if (wKid(wKid(tr, 'trPr'), 'tblHeader')) return; let col = 0; const tcs = wKids(tr, 'tc'); if (tcs.length === 1) return;
+      tcs.forEach(tc => { if (col === compCol && !wText(tc) && !wHasObj(tc) && !wFill(tc)) { wSet(dom, wPr(dom, tc, 'tcPr'), 'shd', { val: 'clear', color: 'auto', fill: FILL_TODO }, WO.tcPr); st.todo++; } col += wSpan(tc); }); });
+    /* input boxes “label | value” (torque applied, measured value…): grey label, yellow box to fill */
+    if (look && wAttr(look, 'firstRow') === '0') rows.forEach(tr => { const tcs = wKids(tr, 'tc'); if (tcs.length !== 2 || !wText(tcs[0]) || wText(tcs[1]) || wHasObj(tcs[1])) return;
+      wSet(dom, wPr(dom, tcs[0], 'tcPr'), 'shd', { val: 'clear', color: 'auto', fill: 'E8EEF0' }, WO.tcPr); [...tcs[0].getElementsByTagNameNS(W_NS, 'r')].forEach(r => { const rPr = wPr(dom, r, 'rPr'); wSet(dom, rPr, 'b', {}, WO.rPr); wSet(dom, rPr, 'color', { val: '03152C' }, WO.rPr); });
+      wSet(dom, wPr(dom, tcs[1], 'tcPr'), 'shd', { val: 'clear', color: 'auto', fill: FILL_TODO }, WO.tcPr); wSet(dom, wPr(dom, tr, 'trPr'), 'trHeight', { val: 397, hRule: 'atLeast' }, WO.trPr); st.boxes = (st.boxes || 0) + 1; });
+    /* room to write: sign-off rows at least 0.7 cm high */
+    if (compCol >= 0) rows.forEach(tr => { if (wKid(wKid(tr, 'trPr'), 'tblHeader') || wKids(tr, 'tc').length === 1) return; wSet(dom, wPr(dom, tr, 'trPr'), 'trHeight', { val: 397, hRule: 'atLeast' }, WO.trPr); });
+    /* the closing row never alone on a new page */
+    rows.forEach((tr, i) => { if (i === 0) return; const tcs = wKids(tr, 'tc'); if (tcs.length !== 1 || !/^end of\b/i.test(wText(tcs[0]))) return; [...rows[i - 1].getElementsByTagNameNS(W_NS, 'p')].forEach(p => wSet(dom, wPr(dom, p, 'pPr'), 'keepNext', {}, WO.pPr)); });
+  });
+  /* tables inside a cell: full width of the cell */
+  tables.forEach(tbl => { const tc = tbl.parentNode; if (!tc || tc.localName !== 'tc') return; const cw = +wAttr(wKid(wKid(tc, 'tcPr'), 'tcW'), 'w'); if (!cw) return; const ind = +wAttr(wKid(wKid(tbl, 'tblPr'), 'tblInd'), 'w') || 0; const target = Math.max(1200, cw - 230 - Math.max(0, ind));
+    const grid = wKids(wKid(tbl, 'tblGrid'), 'gridCol'); const tot = grid.reduce((s, g) => s + (+wAttr(g, 'w') || 0), 0); if (!tot) return;
+    const hdr = wKids(wKids(tbl, 'tr')[0], 'tc').map(wText).join('|').toLowerCase(); let w = grid.map(g => (+wAttr(g, 'w') || 0) / tot);
+    if (/^criterion\|/.test(hdr) && grid.length === 3) w = [0.5, 0.3, 0.2];
+    if (Math.abs(tot - target) < target * 0.06 && !/^criterion\|/.test(hdr)) return; st.nested++;
+    const ws = w.map(x => Math.round(x * target)); grid.forEach((g, i) => g.setAttributeNS(W_NS, 'w:w', ws[i]));
+    wSet(dom, wPr(dom, tbl, 'tblPr'), 'tblW', { w: target, type: 'dxa' }, WO.tblPr);
+    wKids(tbl, 'tr').forEach(tr => { let col = 0; wKids(tr, 'tc').forEach(c => { const sp = wSpan(c); const cwN = ws.slice(col, col + sp).reduce((s, x) => s + x, 0); wSet(dom, wPr(dom, c, 'tcPr'), 'tcW', { w: cwN, type: 'dxa' }, WO.tcPr); col += sp; }); }); });
+  /* body: spacer paragraphs after tables, nothing before a chapter */
+  const isEmptyP = p => p.localName === 'p' && !wText(p) && !wHasObj(p) && !p.getElementsByTagNameNS(W_NS, 'fldChar').length && !p.getElementsByTagNameNS(W_NS, 'sectPr').length && !p.getElementsByTagNameNS(W_NS, 'bookmarkStart').length && ![...p.getElementsByTagNameNS(W_NS, 'br')].some(b => wAttr(b, 'type') === 'page');
+  const isH1 = p => p && p.localName === 'p' && wAttr(wKid(wKid(p, 'pPr'), 'pStyle'), 'val') === 'Heading1';
+  const ch = wKids(body);
+  ch.forEach((el, i) => { if (!isEmptyP(el)) return; let j = i + 1; while (j < ch.length && isEmptyP(ch[j])) j++;
+    if (isH1(ch[j])) { el.remove(); st.spacers++; return; }
+    const prev = ch[i - 1]; if (prev && prev.localName === 'tbl') { const pPr = wPr(dom, el, 'pPr'); wSet(dom, pPr, 'spacing', { before: 0, after: 0, line: 140, lineRule: 'exact' }, WO.pPr); st.spacers++; } });
+  /* page break paragraph followed by a chapter (which starts a page anyway) */
+  wKids(body, 'p').forEach(p => { const brs = [...p.getElementsByTagNameNS(W_NS, 'br')]; if (!brs.length || wText(p) || !brs.every(b => wAttr(b, 'type') === 'page')) return; let n = p.nextSibling; while (n && (n.nodeType !== 1 || isEmptyP(n))) n = n.nextSibling; if (isH1(n)) { p.remove(); st.spacers++; } });
+  if (opt) opt.stats = st;
+  return new XMLSerializer().serializeToString(dom);
+}
+function procCompactStyles(xml) {
+  return xml.replace(/(<w:style [^>]*w:styleId="Heading2"[\s\S]*?<w:spacing )w:before="\d+" w:after="\d+"/, '$1w:before="220" w:after="80"').replace(/(<w:style [^>]*w:styleId="Heading3"[\s\S]*?<w:spacing )w:before="\d+" w:after="\d+"/, '$1w:before="160" w:after="60"');
+}
+const procIsProcDoc = doc => !!(doc && ((doc.blocks || []).some(b => ['steps', 'testproc', 'testsheets', 'parts', 'prepcheck'].includes(b.t)) || /procedure/i.test(doc.title || '') || doc.typeShort === 'PR' || doc.code === 'PR'));
+{ const _gd = generateDocx; generateDocx = async function (doc) {
+    const r = await _gd.apply(this, arguments);
+    if (!r || !r.blob || !procIsProcDoc(doc) || (P.settings && P.settings.procCompact === false)) return r;
+    try { const zip = await JSZip.loadAsync(await r.blob.arrayBuffer()); const opt = {};
+      zip.file('word/document.xml', procCompactXml(await zip.file('word/document.xml').async('string'), opt));
+      if (zip.file('word/styles.xml')) zip.file('word/styles.xml', procCompactStyles(await zip.file('word/styles.xml').async('string')));
+      r.blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', compression: 'DEFLATE' }); r.compact = opt.stats;
+    } catch (e) { console.warn('procedure layout', e); }
+    return r; }; }
+
+/* v4.39 – Studio: nothing leaves the page, a calmer interface, and ONE place for the general look (⋯ › Appearance).
+   1. Document preview (procedure pages, documents): tables in fixed layout at 100 % of the page, images and image rows never wider
+      than the page, long words wrap; wide data tables of the screens scroll inside their own frame instead of pushing the window.
+   2. Design tokens: every colour of the interface is mapped once to a small set of named tokens (primary, accent, text, muted,
+      surfaces, lines, success, warning, danger, fill-to-complete…) – the stylesheets are rewritten at start so that changing a
+      token changes the whole studio. Shapes (corner radius), density, font size and page width are tokens too.
+   3. Calmer chrome: one-line header (Live, Phone and GitHub grouped under “Sync”), lighter buttons and borders, hints of the
+      tool bars as an ⓘ, step text of the preview in regular weight.
+   Settings are kept in the project (P.settings.ui) – same look for everyone who opens it – and can be reset in one click. */
+const UI_TOK = [
+  // key, label, default, group, legacy hex values mapped to this token
+  ['primary', 'Primary (header bars, main buttons)', '#03152c', 'Colours', ['#03152c', '#10233f', '#25344d', '#2f5597']],
+  ['accent', 'Accent (links, selection, focus)', '#2f6db5', 'Colours', ['#2f6db5', '#2b6cb0', '#2f6fed', '#2e75b6', '#1d4ed8', '#2563eb', '#0b5c8a', '#0369a1']],
+  ['ink', 'Text', '#1d2430', 'Colours', ['#1d2430', '#1f2328', '#141a22', '#1b2430', '#111827', '#0f172a']],
+  ['muted', 'Secondary text', '#5b6472', 'Colours', ['#667085', '#6b7280', '#64748b', '#5b6472', '#4b5563', '#475569', '#3b4350']],
+  ['faint', 'Disabled / placeholder', '#9aa3af', 'Colours', ['#9aa3af', '#94a3b8', '#9ca3af']],
+  ['bg', 'Window background', '#f6f7f9', 'Surfaces', ['#f6f7f9', '#f7f7f5', '#f2f4f7']],
+  ['surface', 'Panels and cards', '#ffffff', 'Surfaces', []],
+  ['soft', 'Soft surfaces (hover, table headers)', '#eef1f5', 'Surfaces', ['#eef1f6', '#eef1f5', '#f3f5f8', '#f8fafc', '#eef1f4', '#e8edf5', '#e8eef0', '#f3f6f6']],
+  ['select', 'Selection background', '#e8f0fb', 'Surfaces', ['#e3eaf5', '#eef4ff', '#d9e2f3', '#dbe7f7']],
+  ['line', 'Lines and borders', '#e3e6eb', 'Surfaces', ['#e3e6eb', '#d9dee7', '#e3e3df', '#dde2e9', '#e5e7eb', '#d5dcde', '#e2e8f0']],
+  ['lineStrong', 'Strong borders (fields)', '#c9ced6', 'Surfaces', ['#cbd2dc', '#c9ced6', '#cbd5e1', '#d1d5db']],
+  ['success', 'Success / done', '#1a7f37', 'Status', ['#1a7f37', '#067647', '#2a8f5b', '#166534', '#16a34a', '#15803d', '#14532d']],
+  ['successSoft', 'Success background', '#e6f4ea', 'Status', ['#e2f1dd', '#dcfce7', '#e6f4ea', '#effaf2', '#f4fbf6']],
+  ['warn', 'Warning', '#b45309', 'Status', ['#b45309', '#b54708', '#78350f', '#92400e']],
+  ['warnSoft', 'Warning background', '#fff4e0', 'Status', ['#fef3c7', '#fff7e6', '#fff4e0', '#fdeeb8']],
+  ['danger', 'Error / NOK', '#b42318', 'Status', ['#b42318', '#c8402f', '#9b1c1c', '#dc2626', '#be123c', '#7f1d1d']],
+  ['dangerSoft', 'Error background', '#fde8e6', 'Status', ['#f6c9c9', '#f8d7d3', '#fee2e2', '#fde8e6']],
+  ['fill', 'Cells to fill in (runs, forms)', '#fff2cc', 'Status', ['#fff2cc', '#fde6ad', '#fff1cc', '#fff8dc', '#fff6d5']],
+];
+const UI_SHAPE = [
+  ['radius', 'Corner radius', 6, 0, 14, 'px'], ['density', 'Density (spacing)', 100, 80, 125, '%'], ['font', 'Text size', 13, 12, 15, 'px'], ['paper', 'Page width in the editor', 900, 760, 1200, 'px']
+];
+const UI_FONTS = { system: 'Inter, "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif', segoe: '"Segoe UI Variable", "Segoe UI", system-ui, sans-serif', manrope: 'Manrope, "Segoe UI", system-ui, sans-serif' };
+const uiDefaults = () => { const d = { font: 13, radius: 6, density: 100, paper: 900, family: 'system', calm: true }; UI_TOK.forEach(([k, , v]) => d[k] = v); return d; };
+const uiCfg = () => ({ ...uiDefaults(), ...((P && P.settings && P.settings.ui) || {}) });
+/* ---------- 1. one token map for the whole stylesheet ---------- */
+const UI_HEXMAP = {}; UI_TOK.forEach(([k, , , , L]) => L.forEach(h => UI_HEXMAP[h.toLowerCase()] = k));
+function uiTokenizeStyles() {
+  let n = 0; document.querySelectorAll('style').forEach(st => { if (st.id === 'uiTokens' || st.dataset.tok) return; const t = st.textContent; if (!t || t.length < 20) return;
+    const r = t.replace(/#[0-9a-fA-F]{6}\b/g, h => { const k = UI_HEXMAP[h.toLowerCase()]; if (!k) return h; n++; return `var(--t-${k},${h})`; }); if (r !== t) st.textContent = r; st.dataset.tok = '1'; }); return n;
+}
+function uiApply() {
+  const c = uiCfg(); let el = document.getElementById('uiTokens'); if (!el) { el = document.createElement('style'); el.id = 'uiTokens'; document.head.appendChild(el); }
+  const v = UI_TOK.map(([k]) => `--t-${k}:${c[k]}`).join(';'); const s = c.density / 100;
+  el.textContent = `:root{${v};--t-r:${c.radius}px;--t-r2:${Math.round(c.radius * 1.6)}px;--t-d:${s};--t-fs:${c.font}px;--t-paper:${c.paper}px;--t-font:${UI_FONTS[c.family] || UI_FONTS.system};
+  --bg:var(--t-bg);--pan:var(--t-surface);--ink:var(--t-ink);--mut:var(--t-muted);--line:var(--t-line);--acc:var(--t-primary);--acc2:var(--t-soft);--link:var(--t-accent);--yel:var(--t-fill);--red:var(--t-danger);--grn:var(--t-success);--org:var(--t-warn)}
+  body{font-family:var(--t-font);font-size:var(--t-fs)}`;
+  document.body.classList.toggle('uicalm', c.calm !== false);
+}
+/* ---------- 2. nothing leaves the page ---------- */
+(function () { const st = document.createElement('style'); st.dataset.tok = '1'; st.textContent = `
+.pvwrap .pvdoc{max-width:var(--t-paper,900px);width:100%;box-sizing:border-box;overflow-wrap:anywhere}
+.pvdoc table.pv{table-layout:fixed;width:100%!important;max-width:100%}
+.pvdoc table.pv table.pv{margin:4px 0}
+.pvdoc table.pv th.cmp,.pvdoc table.pv td.cmp{width:92px}
+.pvdoc table.pv td,.pvdoc table.pv th{overflow-wrap:anywhere;word-break:normal}
+.pvdoc img,.pvdoc svg,.pvdoc canvas,.pvdoc video{max-width:100%!important;height:auto}
+.pvdoc .fig,.pvdoc .imgrows,.pvdoc .imgrow,.pvdoc .sbs{max-width:100%;min-width:0;box-sizing:border-box}
+.pvdoc .imgrow>div,.pvdoc .sbs>div{min-width:0}
+.pvdoc pre,.pvdoc code{white-space:pre-wrap;overflow-wrap:anywhere}
+.pvdoc .pb{max-width:100%;box-sizing:border-box}
+.wys,.tw2body,.twed2,.tw2r,.tw2,#tsBody,#main{min-width:0}
+.hscroll{overflow-x:auto;max-width:100%;border-radius:var(--t-r)}
+.hscroll>table{margin:0}
+/* a status-badge rule of the restore dialog (.st) leaked into the step text of the page: nowrap + bold */
+.pvdoc .st,.wys .st,.runbody .st{font-size:inherit;font-weight:400;border-radius:0;padding:0;white-space:normal;margin:3px 0}
+/* preview: step text in regular weight, only **bold** is bold */
+.pvdoc table.pv.steps td{font-weight:400}
+.pvdoc table.pv.steps td b,.pvdoc table.pv.steps td strong{font-weight:650}
+`; document.head.appendChild(st); })();
+function uiWrapWide(root) { (root || document.getElementById('main') || document).querySelectorAll('table').forEach(t => { if (t.closest('.pvdoc') || t.closest('.hscroll') || t.parentElement.closest('table')) return; const p = t.parentElement; if (!p || t.scrollWidth <= p.clientWidth + 4) return; const w = document.createElement('div'); w.className = 'hscroll'; p.insertBefore(w, t); w.appendChild(t); }); }
+{ const _r = render; render = function () { const r = _r.apply(this, arguments); try { if (!(typeof MOB !== 'undefined' && MOB.on)) requestAnimationFrame(() => uiWrapWide()); } catch (e) { } return r; }; }
+/* ---------- 3. calmer chrome ---------- */
+(function () { const st = document.createElement('style'); st.dataset.tok = '1'; st.textContent = `
+body.uicalm{background:var(--t-bg);color:var(--t-ink);-webkit-font-smoothing:antialiased}
+body.uicalm header.hd2{box-shadow:none;border-bottom:1px solid var(--t-line);background:var(--t-surface)}
+body.uicalm header.hd2 .hbtn,body.uicalm header.hd2 .hicon{border:0;background:transparent;color:var(--t-muted);border-radius:var(--t-r);padding:calc(5px*var(--t-d)) calc(9px*var(--t-d))}
+body.uicalm header.hd2 .hbtn:hover,body.uicalm header.hd2 .hicon:hover{background:var(--t-soft);color:var(--t-ink)}
+body.uicalm button.small,body.uicalm button.ghostb,body.uicalm button.ghost,body.uicalm .btn:not(.primary){border-radius:var(--t-r);border:1px solid var(--t-line);background:var(--t-surface);color:var(--t-ink);box-shadow:none;padding:calc(3px*var(--t-d)) calc(10px*var(--t-d));min-height:26px}
+body.uicalm button.small:hover,body.uicalm button.ghostb:hover,body.uicalm button.ghost:hover,body.uicalm .btn:not(.primary):hover{background:var(--t-soft);border-color:var(--t-lineStrong)}
+body.uicalm button.primary,body.uicalm .btn.primary{border-radius:var(--t-r);background:var(--t-primary);border-color:var(--t-primary);color:#fff;box-shadow:none}
+body.uicalm button:focus-visible,body.uicalm a:focus-visible,body.uicalm input:focus-visible,body.uicalm select:focus-visible,body.uicalm textarea:focus-visible{outline:2px solid var(--t-accent);outline-offset:1px}
+body.uicalm input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]),body.uicalm select,body.uicalm textarea{border-radius:var(--t-r);border-color:var(--t-line)}
+body.uicalm .card,body.uicalm .panel{border-radius:var(--t-r2);box-shadow:none;border-color:var(--t-line)}
+body.uicalm .pmenu{border-radius:var(--t-r2);border:1px solid var(--t-line);box-shadow:0 8px 28px rgba(15,23,42,.12)}
+body.uicalm .tw2pbar .hint.uiinfo{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--t-soft);color:var(--t-muted);font-size:12px;cursor:help;overflow:hidden;white-space:nowrap}
+body.uicalm .pvwrap{background:var(--t-soft)}
+body.uicalm .pvwrap .pvdoc{border-radius:2px;box-shadow:0 1px 3px rgba(15,23,42,.08),0 0 0 1px var(--t-line)}
+header.hd2 .uihide{display:none!important}
+.uisync .cnt{margin-left:4px}
+/* appearance dialog */
+.uiap{display:grid;grid-template-columns:1fr 300px;gap:18px}.uiap h3{margin:14px 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--t-muted)}
+.uiap .row{display:flex;align-items:center;gap:10px;padding:4px 0}.uiap .row label{flex:1}.uiap input[type=color]{width:38px;height:26px;padding:0;border:1px solid var(--t-line);border-radius:6px;background:none}
+.uiap input[type=range]{width:150px}.uiap .val{width:48px;text-align:right;color:var(--t-muted);font-variant-numeric:tabular-nums}
+.uiprev{position:sticky;top:0;border:1px solid var(--t-line);border-radius:var(--t-r2);padding:14px;background:var(--t-bg);font-size:var(--t-fs)}
+.uiprev .bar{background:var(--t-primary);color:#fff;border-radius:var(--t-r);padding:6px 10px;font-weight:600;margin-bottom:10px}
+.uiprev .pc{background:var(--t-surface);border:1px solid var(--t-line);border-radius:var(--t-r2);padding:calc(10px*var(--t-d));margin-bottom:8px}
+.uiprev .tag{display:inline-block;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:600;margin-right:4px}
+`; document.head.appendChild(st); })();
+/* tool bar hints → ⓘ with the text as tooltip */
+function uiHints(root) { (root || document).querySelectorAll('.tw2pbar .hint:not(.uiinfo)').forEach(h => { if (!uiCfg().calm) return; const t = h.textContent.trim(); if (t.length < 50) return; h.title = t; h.setAttribute('aria-label', t); h.classList.add('uiinfo'); h.textContent = 'i'; }); }
+{ const _r = render; render = function () { const r = _r.apply(this, arguments); try { requestAnimationFrame(() => uiHints()); } catch (e) { } return r; }; }
+/* header: Live, Phone, GitHub under one “Sync” button */
+function uiSyncGroup() {
+  if (!uiCfg().calm || (typeof MOB !== 'undefined' && MOB.on)) return; const ids = ['btnLive', 'btnPhone', 'btnGh'].map(i => document.getElementById(i)).filter(Boolean); if (ids.length < 2) return;
+  let s = document.getElementById('btnSync'); const anchor = ids[0];
+  if (!s) { s = document.createElement('button'); s.id = 'btnSync'; s.className = 'hbtn uisync'; s.title = 'Sync: live session, phone, GitHub'; anchor.parentNode.insertBefore(s, anchor); s.onclick = () => popMenu(s, [
+      { label: COL.on ? 'Live session – ' + (COL.room || 'on') : 'Live session…', ico: '●', fn: () => document.getElementById('btnLive').click() },
+      { label: 'Phone…', ico: '📱', fn: () => document.getElementById('btnPhone').click() },
+      ...(document.getElementById('btnGh') ? [{ label: 'GitHub sync' + (typeof GH !== 'undefined' && GH.last ? ' – ' + GH.last : '') + '…', ico: '☁', fn: () => document.getElementById('btnGh').click() }] : [])]); }
+  ids.forEach(b => b.classList.add('uihide')); const live = typeof COL !== 'undefined' && COL.on, gh = typeof GH !== 'undefined' && GH.st;
+  s.innerHTML = `<span class="hi">${live ? '●' : '⇅'}</span>Sync${gh === 'err' ? ' <span class="cnt err">!</span>' : ''}`;
+}
+{ const _rn = renderNav; renderNav = function () { const r = _rn.apply(this, arguments); try { uiSyncGroup(); } catch (e) { } return r; }; }
+{ const _sa = startApp; startApp = function () { const r = _sa.apply(this, arguments); try { uiApply(); uiSyncGroup(); } catch (e) { } return r; }; }
+/* ---------- 4. ⋯ › Appearance: every general setting in one place ---------- */
+function uiDialog() {
+  const c = uiCfg(); const groups = [...new Set(UI_TOK.map(t => t[3]))];
+  const colors = groups.map(g => `<h3>${g}</h3>` + UI_TOK.filter(t => t[3] === g).map(([k, lab]) => `<div class="row"><label for="ui_${k}">${esc(lab)}</label><input type="color" id="ui_${k}" data-uik="${k}" value="${c[k]}"></div>`).join('')).join('');
+  const shapes = UI_SHAPE.map(([k, lab, , mn, mx, u]) => `<div class="row"><label for="ui_${k}">${esc(lab)}</label><input type="range" id="ui_${k}" data-uin="${k}" min="${mn}" max="${mx}" step="${k === 'paper' ? 20 : 1}" value="${c[k]}"><span class="val" id="uiv_${k}">${c[k]}${u}</span></div>`).join('');
+  modal(`<h2>Appearance</h2><p class="hint">General look of the studio, saved in the project (same for everyone who opens it). Documents exported to Word keep the Word template.</p>
+   <div class="uiap"><div>${colors}<h3>Shapes and text</h3>${shapes}<div class="row"><label for="ui_family">Typeface</label><select id="ui_family"><option value="system"${c.family === 'system' ? ' selected' : ''}>Inter / system</option><option value="segoe"${c.family === 'segoe' ? ' selected' : ''}>Segoe UI</option><option value="manrope"${c.family === 'manrope' ? ' selected' : ''}>Manrope (ClearSpace)</option></select></div>
+     <div class="row"><label for="ui_calm">Calm interface (grouped Sync menu, hints as ⓘ, light buttons)</label><input type="checkbox" id="ui_calm"${c.calm !== false ? ' checked' : ''}></div></div>
+    <div><div class="uiprev"><div class="bar">Assembly steps</div><div class="pc"><b>Step 3</b> – Torque the <b>motor flange</b>. <span style="color:var(--t-muted)">Screws M4 at 2.8 N·m</span><div style="margin-top:8px;display:flex;gap:6px"><button class="primary">Run</button><button class="small">Word</button></div></div>
+     <div class="pc"><span class="tag" style="background:var(--t-successSoft);color:var(--t-success)">Done</span><span class="tag" style="background:var(--t-warnSoft);color:var(--t-warn)">Hold point</span><span class="tag" style="background:var(--t-dangerSoft);color:var(--t-danger)">NOK</span><div style="margin-top:8px;background:var(--t-fill);border-radius:var(--t-r);padding:6px">Value to fill in</div><p style="color:var(--t-accent);margin:8px 0 0">Link to RD03</p></div></div></div></div>
+   <p style="display:flex;gap:8px;justify-content:space-between;margin-top:14px"><span>${btn('Reset to defaults', 'uireset')} ${btn('Copy settings', 'uicopy', 'small')} ${btn('Paste settings', 'uipaste', 'small')}</span><span>${btn('Done', 'uidone', 'primary')}</span></p>`);
+  const b = $('#modalBody'); const save = (k, v) => { P.settings.ui = { ...(P.settings.ui || {}), [k]: v }; uiApply(); markDirty(); };
+  $$('[data-uik]', b).forEach(i => i.oninput = () => save(i.dataset.uik, i.value));
+  $$('[data-uin]', b).forEach(i => i.oninput = () => { const k = i.dataset.uin; const u = UI_SHAPE.find(x => x[0] === k)[5]; $('#uiv_' + k).textContent = i.value + u; save(k, +i.value); });
+  $('#ui_family', b).onchange = e => save('family', e.target.value); $('#ui_calm', b).onchange = e => { save('calm', e.target.checked); renderNav(); render(); };
+  bind(b, { uidone: () => closeModal(), uireset: () => { if (!confirm('Reset every appearance setting to the defaults?')) return; delete P.settings.ui; uiApply(); markDirty(); renderNav(); uiDialog(); },
+    uicopy: async () => { try { await navigator.clipboard.writeText(JSON.stringify(P.settings.ui || {}, null, 1)); toast('Appearance settings copied'); } catch (e) { toast('Copy failed', 'err'); } },
+    uipaste: () => { const t = prompt('Paste the appearance settings (JSON)'); if (!t) return; try { const j = JSON.parse(t); P.settings.ui = j; uiApply(); markDirty(); uiDialog(); } catch (e) { toast('Not valid settings', 'err'); } } });
+}
+{ const _hm = hdMoreItems; hdMoreItems = function () { const L = _hm.apply(this, arguments) || []; const i = L.findIndex(x => x && /^Settings$/.test(x.label)); const it = { label: 'Appearance', ico: '◐', fn: uiDialog }; if (i >= 0) L.splice(i, 0, it); else L.push(it); return L; }; }
+/* start: map the stylesheets once every module has added its own */
+try { const n = uiTokenizeStyles(); uiApply(); window.UI_TOKENIZED = n; } catch (e) { console.warn('tokens', e); }
 </script>
 <script>document.getElementById('ver').textContent=APP_VERSION;document.getElementById('app').addEventListener('click',()=>{});document.addEventListener('DOMContentLoaded',()=>{const s=document.getElementById('start');const obs=new MutationObserver(()=>{if(document.getElementById('app').style.display==='flex')s.style.display='none';});obs.observe(document.getElementById('app'),{attributes:true});});</script>
 </body></html>
